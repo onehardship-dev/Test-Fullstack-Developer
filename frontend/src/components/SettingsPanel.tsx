@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { CheckCircle2, KeyRound, ShieldAlert, Trash2, Wifi } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Check, CheckCircle2, KeyRound, ShieldAlert, Trash2, Wifi } from 'lucide-react';
 import type { SafeModelSettings } from '../types';
 
 interface Props {
@@ -13,19 +13,87 @@ interface Props {
   onClearKey: () => Promise<void>;
 }
 
+const PROVIDER_PRESETS = [
+  {
+    id: 'google_ai_studio',
+    label: 'Google AI Studio',
+    hint: 'Khuyến nghị · Gemini OpenAI-compatible',
+    url: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    model: 'gemini-2.5-flash'
+  },
+  {
+    id: 'gemini_interactions',
+    label: 'Gemini Interactions',
+    hint: 'Native Interactions API',
+    url: 'https://generativelanguage.googleapis.com/v1beta/interactions',
+    model: 'gemini-2.5-flash'
+  },
+  {
+    id: 'openai',
+    label: 'OpenAI',
+    hint: 'api.openai.com',
+    url: 'https://api.openai.com/v1',
+    model: 'gpt-4o-mini'
+  },
+  {
+    id: 'openrouter',
+    label: 'OpenRouter',
+    hint: 'openrouter.ai',
+    url: 'https://openrouter.ai/api/v1',
+    model: 'openai/gpt-4o-mini'
+  }
+] as const;
+
+const DEFAULT_PRESET = PROVIDER_PRESETS[0];
+
+function normalizeUrl(url: string): string {
+  return url.trim().replace(/\/+$/, '');
+}
+
+function matchPreset(baseUrl: string, model: string): (typeof PROVIDER_PRESETS)[number] | null {
+  const u = normalizeUrl(baseUrl);
+  const m = model.trim();
+  return (
+    PROVIDER_PRESETS.find((p) => normalizeUrl(p.url) === u && p.model === m) ??
+    PROVIDER_PRESETS.find((p) => normalizeUrl(p.url) === u) ??
+    null
+  );
+}
+
 export const SettingsPanel: React.FC<Props> = ({ settings, onSave, onTest, onClearKey }) => {
-  const [baseUrl, setBaseUrl] = useState(settings.base_url || 'https://api.openai.com/v1');
+  const [baseUrl, setBaseUrl] = useState(
+    settings.configured && settings.base_url ? settings.base_url : DEFAULT_PRESET.url
+  );
   const [model, setModel] = useState(
-    settings.configured ? settings.model : 'gpt-4o-mini'
+    settings.configured && settings.model ? settings.model : DEFAULT_PRESET.model
   );
   const [apiKey, setApiKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   React.useEffect(() => {
-    if (settings.base_url) setBaseUrl(settings.base_url);
-    if (settings.configured && settings.model) setModel(settings.model);
+    if (settings.configured && settings.base_url) {
+      setBaseUrl(settings.base_url);
+    } else if (!settings.configured) {
+      setBaseUrl(DEFAULT_PRESET.url);
+    }
+    if (settings.configured && settings.model) {
+      setModel(settings.model);
+    } else if (!settings.configured) {
+      setModel(DEFAULT_PRESET.model);
+    }
   }, [settings.base_url, settings.model, settings.configured]);
+
+  const selectedPreset = useMemo(() => matchPreset(baseUrl, model), [baseUrl, model]);
+
+  const applyPreset = (preset: (typeof PROVIDER_PRESETS)[number]) => {
+    setBaseUrl(preset.url);
+    setModel(preset.model);
+    setFeedback({
+      ok: true,
+      text: `Đã chọn ${preset.label} (${preset.model}). Nhập API Key rồi bấm Lưu khóa để header hiện đúng model này.`
+    });
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,9 +101,11 @@ export const SettingsPanel: React.FC<Props> = ({ settings, onSave, onTest, onCle
     setFeedback(null);
     try {
       await onSave({ base_url: baseUrl, model, api_key: apiKey || undefined });
-      // Clear raw key input from React DOM right after sending to backend RAM
       setApiKey('');
-      setFeedback({ ok: true, text: 'Đã lưu cấu hình vào RAM của backend.' });
+      setFeedback({
+        ok: true,
+        text: `Đã lưu vào RAM: ${model} @ ${normalizeUrl(baseUrl)}. Pill góc trên sẽ hiện đúng model này.`
+      });
     } catch (err) {
       setFeedback({
         ok: false,
@@ -72,7 +142,12 @@ export const SettingsPanel: React.FC<Props> = ({ settings, onSave, onTest, onCle
     try {
       await onClearKey();
       setApiKey('');
-      setFeedback({ ok: true, text: 'Đã xoá khóa khỏi bộ nhớ RAM. Chuyển về chế độ Mock.' });
+      setBaseUrl(DEFAULT_PRESET.url);
+      setModel(DEFAULT_PRESET.model);
+      setFeedback({
+        ok: true,
+        text: 'Đã xoá khóa khỏi RAM. Quay về Mock; form reset về Google AI Studio.'
+      });
     } finally {
       setBusy(false);
     }
@@ -82,7 +157,7 @@ export const SettingsPanel: React.FC<Props> = ({ settings, onSave, onTest, onCle
     <div className="space-y-4 p-3.5 text-xs">
       <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
         <div className="flex items-center justify-between">
-          <span className="font-semibold text-slate-800">Trạng thái hiện tại</span>
+          <span className="font-semibold text-slate-800">Trạng thái hiện tại (đã lưu)</span>
           <span
             className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
               settings.mode === 'live'
@@ -95,50 +170,59 @@ export const SettingsPanel: React.FC<Props> = ({ settings, onSave, onTest, onCle
         </div>
         <div className="mt-2 space-y-1 font-mono text-[11px] text-slate-600">
           <div>Model: {settings.model}</div>
-          <div>Host: {settings.provider_host}</div>
+          <div>Host: {settings.provider_host || '—'}</div>
           <div>API Key: {settings.masked_key || '(chưa nhập — đang chạy Mock)'}</div>
         </div>
+        <p className="mt-2 text-[11px] leading-snug text-slate-500">
+          Pill <strong>AI Trực tiếp · …</strong> trên header luôn lấy model đã <strong>Lưu</strong>,
+          không phải model đang gõ tạm trong form.
+        </p>
       </div>
 
       <form onSubmit={handleSave} className="space-y-3">
         <div>
-          <span className="block text-[11px] font-medium text-slate-500">Chọn nhanh nhà cung cấp</span>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {[
-              {
-                label: 'Google AI Studio',
-                url: 'https://generativelanguage.googleapis.com/v1beta/openai',
-                model: 'gemini-2.5-flash'
-              },
-              {
-                label: 'Gemini Interactions',
-                url: 'https://generativelanguage.googleapis.com/v1beta/interactions',
-                model: 'gemini-2.5-flash'
-              },
-              {
-                label: 'OpenAI',
-                url: 'https://api.openai.com/v1',
-                model: 'gpt-4o-mini'
-              },
-              {
-                label: 'OpenRouter',
-                url: 'https://openrouter.ai/api/v1',
-                model: 'openai/gpt-4o-mini'
-              }
-            ].map((preset) => (
-              <button
-                key={preset.label}
-                type="button"
-                onClick={() => {
-                  setBaseUrl(preset.url);
-                  setModel(preset.model);
-                  setFeedback(null);
-                }}
-                className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-teal-400 hover:bg-teal-50 hover:text-teal-800"
-              >
-                {preset.label}
-              </button>
-            ))}
+          <span className="block text-[11px] font-medium text-slate-500">
+            Chọn nhanh nhà cung cấp (mặc định: Google AI Studio)
+          </span>
+          <div className="mt-1.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            {PROVIDER_PRESETS.map((preset) => {
+              const active = selectedPreset?.id === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyPreset(preset)}
+                  className={`flex items-start gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
+                    active
+                      ? 'border-teal-600 bg-teal-50 shadow-sm ring-2 ring-teal-600/20'
+                      : 'border-slate-200 bg-white hover:border-teal-400 hover:bg-teal-50/50'
+                  }`}
+                >
+                  <span
+                    className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                      active
+                        ? 'border-teal-700 bg-teal-700 text-white'
+                        : 'border-slate-300 bg-white text-transparent'
+                    }`}
+                  >
+                    <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                  </span>
+                  <span className="min-w-0">
+                    <span
+                      className={`block text-[11.5px] font-semibold ${
+                        active ? 'text-teal-900' : 'text-slate-800'
+                      }`}
+                    >
+                      {preset.label}
+                    </span>
+                    <span className="block text-[10px] text-slate-500">{preset.hint}</span>
+                    <span className="mt-0.5 block truncate font-mono text-[10px] text-slate-400">
+                      {preset.model}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -151,7 +235,7 @@ export const SettingsPanel: React.FC<Props> = ({ settings, onSave, onTest, onCle
             required
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
-            placeholder="https://api.openai.com/v1"
+            placeholder={DEFAULT_PRESET.url}
             className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
           />
         </div>
@@ -163,7 +247,7 @@ export const SettingsPanel: React.FC<Props> = ({ settings, onSave, onTest, onCle
             required
             value={model}
             onChange={(e) => setModel(e.target.value)}
-            placeholder="gpt-4o-mini"
+            placeholder={DEFAULT_PRESET.model}
             className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
           />
         </div>
@@ -177,7 +261,7 @@ export const SettingsPanel: React.FC<Props> = ({ settings, onSave, onTest, onCle
             autoComplete="off"
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
-            placeholder="sk-..."
+            placeholder="AIza... hoặc sk-..."
             className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
           />
         </div>
@@ -233,9 +317,17 @@ export const SettingsPanel: React.FC<Props> = ({ settings, onSave, onTest, onCle
           Cam kết bảo mật BYOK
         </div>
         <ul className="mt-1.5 list-disc space-y-1 pl-4">
-          <li>Khóa chỉ lưu trong biến RAM của tiến trình backend, không ghi vào cơ sở dữ liệu, file, localStorage hay cookie.</li>
+          <li>
+            Khóa chỉ lưu trong biến RAM của tiến trình backend, không ghi vào cơ sở dữ liệu, file,
+            localStorage hay cookie.
+          </li>
           <li>Khóa không bao giờ xuất hiện trong log, thông báo lỗi hay file JSON nhật ký đánh giá.</li>
           <li>Khóa chỉ được gửi duy nhất tới Base URL bạn đã cấu hình.</li>
+          <li>
+            Prototype được phát triển & kiểm thử chính với <strong>Google AI Studio</strong>{' '}
+            (`gemini-2.5-flash` qua endpoint OpenAI-compatible). OpenAI / OpenRouter vẫn dùng được nếu
+            Base URL + model + key khớp nhau (key Gemini không dùng được trên `api.openai.com`).
+          </li>
         </ul>
       </div>
     </div>

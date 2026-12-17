@@ -27,6 +27,7 @@ Tài liệu này ghi lại các giả định hợp lý đã chốt, quyết đ�
 | **Frontend** | React + Vite + Tailwind CSS | Build tĩnh nhẹ, không gặp độ phức tạp SSR, dễ đóng gói phục vụ chung hoặc qua Nginx/Node trong 1 `docker-compose.yml` |
 | **Lưu trữ (Dual-Mode)** | **PostgreSQL 16 + PostGIS 3.4** (`APP_MODE=prod`, mặc định trong `docker-compose.yml`, tự động bật `postgis`, tạo cột `geography(Point, 4326)` + `GIST` index và auto-import `data/sample-listings.json` khi khởi động) + **SQLite in-memory** (`APP_MODE=mock` cho chạy unit test offline không cần bật Postgres) | `docker compose up` lên là chạy ngay trên PostgreSQL + PostGIS thật và đã có sẵn dữ liệu mẫu để test tức thì; đồng thời vẫn giữ khả năng chạy unit test cực nhanh (<1s) ở chế độ mock |
 | **Testing** | Vitest | Chạy nhanh trong vài giây cho các bộ test bắt buộc: `normalizer`, `phoneMasker`, `confirmationGate`, `dedupe`, `promptInjection` |
+| **LLM BYOK (kiểm thử chính)** | **Google AI Studio** — `gemini-2.5-flash` qua `https://generativelanguage.googleapis.com/v1beta/openai` (OpenAI-compatible); còn hỗ trợ Gemini Interactions native, OpenAI (`gpt-4o-mini`) và OpenRouter | Giám khảo nhập khóa bất kỳ provider tương thích OpenAI Chat Completions; UI preset mặc định tick Google AI Studio vì đó là môi trường phát triển & kiểm thử chính của bài nộp |
 
 ---
 

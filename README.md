@@ -29,12 +29,14 @@ Sau khi container khởi chạy thành công:
 
 ## 2. Cấu hình API Key của giám khảo (BYOK)
 
+Prototype được **phát triển và kiểm thử chính với Google AI Studio** (`gemini-2.5-flash` qua endpoint OpenAI-compatible). Vẫn hỗ trợ OpenAI / OpenRouter / Ollama khi Base URL + model + key khớp nhau.
+
 1. Mở tab/panel **Cài đặt Model** trên giao diện.
-2. Nhập:
-   - **Base URL** tương thích OpenAI Chat Completions (ví dụ `https://api.openai.com/v1` hoặc Ollama cục bộ `http://host.docker.internal:11434/v1`).
-   - **Tên Model** (ví dụ `gpt-4o-mini`, `qwen2.5:7b`, ...).
-   - **API Key** (hiển thị dạng che).
-3. Bấm **Kiểm tra kết nối** để xác nhận, hoặc bấm **Xoá khóa** bất cứ lúc nào để quay lại chế độ Mock.
+2. Chọn nhanh preset (mặc định đã tick **Google AI Studio**), hoặc tự nhập:
+   - **Base URL** — ví dụ Google AI Studio: `https://generativelanguage.googleapis.com/v1beta/openai`; OpenAI: `https://api.openai.com/v1`; Ollama: `http://host.docker.internal:11434/v1`.
+   - **Tên Model** — ví dụ `gemini-2.5-flash`, `gpt-4o-mini`, `qwen2.5:7b`.
+   - **API Key** (hiển thị dạng che). Pill header **AI Trực tiếp · model** chỉ cập nhật sau khi bấm **Lưu khóa**.
+3. Bấm **Kiểm tra kết nối** để xác nhận, rồi **Lưu khóa**. Bấm **Xoá khóa** bất cứ lúc nào để quay lại chế độ Mock.
 
 **Cam kết bảo mật khóa**:
 - API Key chỉ tồn tại trong **bộ nhớ RAM** của tiến trình backend.

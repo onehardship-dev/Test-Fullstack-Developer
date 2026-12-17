@@ -294,10 +294,30 @@ export class UnifiedLlmGateway {
       clearTimeout(timer);
 
       if (res.ok) {
+        let modelHint = '';
+        if (endpoints.protocol === 'openai_compat') {
+          const listBody = (await res.json().catch(() => null)) as {
+            data?: Array<{ id?: string }>;
+          } | null;
+          const ids = (listBody?.data ?? [])
+            .map((m) => (typeof m.id === 'string' ? m.id : ''))
+            .filter(Boolean);
+          if (ids.length > 0) {
+            const exact = ids.includes(model);
+            const loose = ids.some(
+              (id) => id === model || id.endsWith(`/${model}`) || id.endsWith(`:${model}`)
+            );
+            if (!exact && !loose) {
+              modelHint = ` Cảnh báo: model "${model}" không thấy trong danh sách provider (ví dụ gần: ${ids
+                .slice(0, 3)
+                .join(', ')}). Kiểm tra lại tên model cho đúng Base URL.`;
+            }
+          }
+        }
         return {
           ok: true,
           status: res.status,
-          message: `Kết nối thành công tới ${host} (${endpoints.protocol === 'gemini_interactions' ? 'Gemini Interactions' : 'OpenAI-compatible'} · model: ${model}).`,
+          message: `Kết nối thành công tới ${host} (${endpoints.protocol === 'gemini_interactions' ? 'Gemini Interactions' : 'OpenAI-compatible'} · model: ${model}).${modelHint}`,
           provider_host: host
         };
       }
